@@ -1,0 +1,289 @@
+openapi: "3.0.3"
+info:
+  title: ShopIntel API
+  description: |
+    Shopify Competitor Intelligence API. Analyze any Shopify store's products, prices, inventory, and vendors.
+    Compare competitors side-by-side, search across stores, track price changes, and set price alerts.
+    
+    **How it works:** We fetch data from Shopify's public /products.json endpoint (no API keys or authentication needed for the target store).
+    Simply provide any Shopify store URL and get structured intelligence data back.
+  version: "1.0.0"
+  contact:
+    name: ShopIntel Support
+    url: https://github.com/hermenyjunior7/shopintel-api
+servers:
+  - url: https://shopintel-api.hermenyjunior7.workers.dev
+    description: Production (Cloudflare Workers)
+
+paths:
+  /:
+    get:
+      operationId: getApiInfo
+      summary: API information and endpoint listing
+      responses:
+        "200":
+          description: API metadata
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /health:
+    get:
+      operationId: healthCheck
+      summary: Health check
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /store/analyze:
+    post:
+      operationId: analyzeStore
+      summary: Full store analysis
+      description: |
+        Analyze a Shopify store to get product count, price ranges, average prices,
+        vendor breakdown, product categories, top tags, and on-sale/out-of-stock counts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  description: Shopify store URL (e.g. https://store.myshopify.com or custom domain)
+                  example: "https://allbirds.com"
+      responses:
+        "200":
+          description: Store analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        "422":
+          description: Validation error or not a Shopify store
+
+  /store/products:
+    post:
+      operationId: listProducts
+      summary: List all products
+      description: Get all products from a Shopify store with pricing, variants, and availability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  example: "https://allbirds.com"
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 5000
+                  default: 250
+                sort:
+                  type: string
+                  enum: [title, price, created, updated]
+                  default: title
+                order:
+                  type: string
+                  enum: [asc, desc]
+                  default: asc
+      responses:
+        "200":
+          description: Product listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+
+  /store/compare:
+    post:
+      operationId: compareStores
+      summary: Compare two Shopify stores
+      description: |
+        Compare products and pricing between two Shopify stores. Returns overlapping products
+        with price differences and percentage comparison.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [store_a, store_b]
+              properties:
+                store_a:
+                  type: string
+                  description: First store URL
+                  example: "https://store1.myshopify.com"
+                store_b:
+                  type: string
+                  description: Second store URL
+                  example: "https://store2.myshopify.com"
+      responses:
+        "200":
+          description: Store comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+
+  /store/search:
+    post:
+      operationId: searchProducts
+      summary: Search products in a store
+      description: Search for products by keyword in a Shopify store. Searches across title, vendor, type, and tags.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, query]
+              properties:
+                url:
+                  type: string
+                  example: "https://allbirds.com"
+                query:
+                  type: string
+                  description: Search keyword
+                  example: "wool"
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                  default: 25
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+
+  /store/detect:
+    get:
+      operationId: detectShopify
+      summary: Detect if URL is a Shopify store
+      description: |
+        Check if a website runs on Shopify by testing for /products.json, X-ShopId headers,
+        and Shopify CDN references.
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+          description: URL to check
+          example: "https://allbirds.com"
+      responses:
+        "200":
+          description: Detection result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+
+  /price/changes:
+    post:
+      operationId: priceChanges
+      summary: Track price changes between snapshots
+      description: |
+        Submit two product snapshots (before and after) as JSON arrays and get a diff:
+        price changes with direction and percentage, new products, and removed products.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [before, after]
+              properties:
+                before:
+                  type: string
+                  description: JSON array of products (previous snapshot)
+                  example: '[{"title":"Widget","handle":"widget","price":29.99}]'
+                after:
+                  type: string
+                  description: JSON array of products (current snapshot)
+                  example: '[{"title":"Widget","handle":"widget","price":34.99}]'
+      responses:
+        "200":
+          description: Price diff results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+
+  /price/alerts:
+    post:
+      operationId: priceAlerts
+      summary: Set price threshold alerts
+      description: |
+        Analyze products against price rules. Flag items above a max price, below a min price,
+        or with discounts exceeding a threshold.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [products]
+              properties:
+                products:
+                  type: string
+                  description: JSON array of products to analyze
+                  example: '[{"title":"Widget","price":500,"compare_at_price":600}]'
+                max_price:
+                  type: integer
+                  description: Max price threshold
+                  example: 100
+                min_price:
+                  type: integer
+                  description: Min price threshold
+                  example: 5
+                change_threshold_percent:
+                  type: integer
+                  description: Minimum discount % to trigger alert
+                  default: 10
+                  example: 20
+      responses:
+        "200":
+          description: Alert results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+
+components:
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        timestamp:
+          type: string
+          format: date-time
